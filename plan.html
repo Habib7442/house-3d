@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>House floor plans</title>
+<style>
+  :root { --ink:#26231f; --soft:#6d665c; --paper:#f6f3ec; --teak:#9a5a26; --glass:#2f7ea8; }
+  * { box-sizing:border-box }
+  body { margin:0; padding:24px; background:var(--paper); color:var(--ink); font:15px/1.45 system-ui,sans-serif }
+  h1 { font-size:22px; margin:0 0 4px }
+  h2 { font-size:17px; margin:0 0 8px }
+  p { margin:0; color:var(--soft) }
+  .key { display:flex; flex-wrap:wrap; gap:6px 20px; margin:12px 0 20px; color:var(--soft) }
+  .key i { display:inline-block; width:22px; height:8px; margin-right:7px; vertical-align:middle }
+  main { display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr)); align-items:start }
+  section { background:#fff; border:1px solid #ddd6c9; border-radius:6px; padding:14px }
+  svg { display:block; width:100%; height:auto }
+  text { font-family:system-ui,sans-serif; fill:var(--ink); text-anchor:middle }
+  @media (max-width:600px) { body { padding:12px } section { padding:8px } }
+  @media print { body { background:#fff; padding:0 } section { break-inside:avoid; border:0 } main { display:block } }
+</style>
+</head>
+<body>
+<h1>House floor plans</h1>
+<p>Drawn from src/house.js. The road is at the bottom of each plan. Room sizes are clear inside sizes, with grid sizes in brackets. For visualization only, not for construction.</p>
+<div class="key">
+  <span><i style="background:#3b3733"></i>Outer wall, 9″</span>
+  <span><i style="background:#8b8379"></i>Inner wall, 4½″</span>
+  <span><i style="background:#c9c1b3"></i>Parapet</span>
+  <span><i style="background:var(--teak)"></i>Door</span>
+  <span><i style="background:var(--glass)"></i>Window or glass</span>
+</div>
+<main id="plans"></main>
+<script type="module" src="/src/plan.js"></script>
+</body>
+</html>

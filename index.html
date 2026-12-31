@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>House walkthrough</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#cfdde4; font:15px/1.4 system-ui,sans-serif; color:#26231f; overscroll-behavior:none }
+  canvas { display:block; touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab }
+  [hidden] { display:none !important }
+  button, nav a { font:inherit; min-height:44px; padding:0 14px; border:1px solid #cbc3b4; border-radius:6px; background:#fffdf8; color:inherit; cursor:pointer; text-decoration:none; display:flex; align-items:center }
+  button:hover, nav a:hover { background:#f1eadc }
+  button:disabled { opacity:.5; cursor:default }
+  :focus-visible { outline:3px solid #2f7ea8; outline-offset:2px }
+  nav { position:fixed; left:max(12px,env(safe-area-inset-left)); bottom:calc(12px + env(safe-area-inset-bottom)); display:flex; gap:8px }
+  #floors .floor { position:fixed; left:0; top:0; min-height:40px; white-space:nowrap; background:#26231fd9; color:#fff; border-color:#fff6 }
+  #floors .floor:hover, #floors .floor.on { background:#9a5a26; border-color:#fff }
+  body:not([data-mode=street]) #floors { display:none }
+  #rooms { position:fixed; left:max(12px,env(safe-area-inset-left)); bottom:calc(68px + env(safe-area-inset-bottom)); width:min(270px,calc(100vw - 24px)); max-height:min(560px,calc(100dvh - 90px)); box-sizing:border-box; overflow:auto; overscroll-behavior:contain; background:#fffdf8; border:1px solid #cbc3b4; border-radius:8px; padding:6px 12px 12px }
+  #rooms h2 { font-size:14px; margin:12px 0 4px; color:#6d665c; font-weight:600 }
+  #rooms ul { list-style:none; margin:0; padding:0 }
+  #rooms li button { width:100%; border-color:transparent; background:none; padding:0 8px }
+  #rooms li button:hover { background:#f1eadc }
+  #place, #hint, #say { position:fixed; margin:0; background:#26231fd9; color:#fff; border-radius:6px; padding:8px 12px; pointer-events:none }
+  #place { left:max(12px,env(safe-area-inset-left)); top:calc(12px + env(safe-area-inset-top)); font-weight:600 }
+  #hint { left:50%; top:calc(12px + env(safe-area-inset-top)); transform:translateX(-50%); width:max-content; max-width:min(430px,calc(100vw - 48px)); box-sizing:border-box; text-align:center }
+  #say { left:50%; top:50%; transform:translate(-50%,-50%) }
+  @media (max-width:760px) { body[data-mode=walk] #hint { top:calc(62px + env(safe-area-inset-top)) } }
+  #error { position:fixed; inset:0; display:grid; place-items:center; padding:24px; text-align:center }
+</style>
+</head>
+<body>
+<div id="floors"></div>
+<p id="place" aria-live="polite" hidden></p>
+<p id="hint"></p>
+<p id="say" role="status" hidden></p>
+<div id="rooms" role="group" aria-label="Rooms" hidden><div id="rooms-list"></div></div>
+<nav aria-label="Main">
+  <button id="rooms-button" aria-expanded="false" aria-controls="rooms">Rooms</button>
+  <button id="street-button" hidden>Back to street</button>
+  <a href="/plan.html">2D plan</a>
+</nav>
+<div id="error" hidden>This browser could not start 3D graphics. Turn on hardware acceleration or try another browser.</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

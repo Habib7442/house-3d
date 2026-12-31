@@ -1,0 +1,4 @@
+node_modules
+dist
+tools/room/cache
+__pycache__
