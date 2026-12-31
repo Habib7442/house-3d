@@ -45,8 +45,8 @@ export function makeUI({ enter, leave, visit, toggleNight }) {
   night.addEventListener('click', () => toggleNight());
 
   function setHint() {
-    const t = mode === 'street' ? (touch ? 'Tap a floor to go inside. Drag to look around the house.' : 'Click a floor to go inside. Drag to look around the house.')
-      : mode === 'walk' && done.size < 2 ? (touch ? 'Tap the floor to walk. Drag to look.' : 'Click the floor to walk. Drag to look. Or use W A S D and the arrow keys.') : '';
+    const t = mode === 'street' ? (innerWidth <= 900 || innerHeight <= 500 ? `${touch ? 'Tap' : 'Click'} a floor to enter. Drag to look.` : 'Click a floor to go inside. Drag to look around the house.')
+      : mode === 'walk' && done.size < 2 ? (touch || innerWidth <= 900 || innerHeight <= 500 ? `${touch ? 'Tap' : 'Click'} the floor to walk. Drag to look.` : 'Click the floor to walk. Drag to look. Or use W A S D and the arrow keys.') : '';
     hint.textContent = t; hint.hidden = !t;
   }
 
@@ -64,6 +64,8 @@ export function makeUI({ enter, leave, visit, toggleNight }) {
     setPlace(name) { if (name !== place) { place = name; $('place').textContent = name; } },
     setNight(on) { dark = on; document.body.dataset.light = on ? 'night' : 'day'; paint(); },
     loading(on) { busy = on; paint(); },
+    // Loading screen: part from 0 to 1, or true when the house can be shown
+    progress(part) { const l = $('loading'); if (part === true) { l.querySelector('i').style.width = '100%'; setTimeout(() => l.classList.add('done'), 250); } else l.querySelector('i').style.width = `${Math.round(part * 100)}%`; },
     used(what) { if (!done.has(what)) { done.add(what); setHint(); } },
     say(text) { say.textContent = text; say.hidden = false; clearTimeout(timer); timer = setTimeout(() => { say.hidden = true; }, 2200); },
     highlight(id) { for (const [k, b] of Object.entries(labels)) b.classList.toggle('on', k === id); },

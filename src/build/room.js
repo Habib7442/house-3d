@@ -75,11 +75,11 @@ const lightmap = (t) => { t.flipY = false; t.channel = 1; t.colorSpace = THREE.S
 
 // Returns a promise of the meshes added, so clicks on the floor can find them
 // before: something to wait for until the room may appear
-export async function loadRooms(root, renderer, before) {
+export async function loadRooms(root, renderer, before, onProgress) {
   const draco = new DRACOLoader().setDecoderPath('/draco/'), gltf = new GLTFLoader().setDRACOLoader(draco), tl = new THREE.TextureLoader(), added = [];
   for (const b of bakedRooms) {
     const f = floors.find((q) => q.id === b.floor), base = H.plinth + f.level;
-    const [scene, hdr] = await Promise.all([gltf.loadAsync(b.glb), new HDRLoader().loadAsync(`${b.lightmaps}view.hdr`), before]);
+    const [scene, hdr] = await Promise.all([gltf.loadAsync(b.glb, onProgress), new HDRLoader().loadAsync(`${b.lightmaps}view.hdr`), before]);
     hdr.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(hdr).texture; pm.dispose(); hdr.dispose();
     const z = b.zone, box = { min: new THREE.Vector3(z.x0 + 0.7, base, -z.y1 + 0.2), max: new THREE.Vector3(z.x1 - 0.2, base + 10, -z.y0 - 0.7), eye: new THREE.Vector3((z.x0 + z.x1) / 2, base + 5, -11) };

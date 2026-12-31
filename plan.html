@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="data:,">
-<title>House floor plans</title>
+<link rel="icon" type="image/svg+xml" href="{{logo}}">
+<link rel="apple-touch-icon" href="{{phoneIcon}}">
+<meta name="theme-color" content="{{navy}}">
+<title>House floor plans | {{name}}</title>
 <style>
   :root { --ink:#26231f; --soft:#6d665c; --paper:#f6f3ec; --teak:#9a5a26; --glass:#2f7ea8; }
   * { box-sizing:border-box }
@@ -18,11 +20,14 @@
   section { background:#fff; border:1px solid #ddd6c9; border-radius:6px; padding:14px }
   svg { display:block; width:100%; height:auto }
   text { font-family:system-ui,sans-serif; fill:var(--ink); text-anchor:middle }
+  .brand { display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:0 16px 0 12px; margin-bottom:16px; border:1px solid #cbc3b4; border-radius:24px; background:#fff; color:{{navy}}; font-weight:700; font-size:17px; text-decoration:none }
+  .brand svg { width:auto; height:30px }
   @media (max-width:600px) { body { padding:12px } section { padding:8px } }
   @media print { body { background:#fff; padding:0 } section { break-inside:avoid; border:0 } main { display:block } }
 </style>
 </head>
 <body>
+<a class="brand" href="{{link}}" target="_blank" rel="noopener" aria-label="{{name}} website, opens in a new tab">{{pin}}{{name}}</a>
 <h1>House floor plans</h1>
 <p>Drawn from src/house.js. The road is at the bottom of each plan. Room sizes are clear inside sizes, with grid sizes in brackets. For visualization only, not for construction.</p>
 <div class="key">

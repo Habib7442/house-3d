@@ -19,6 +19,7 @@ try {
   renderer = new THREE.WebGLRenderer({ antialias: true });
 } catch (e) {
   document.getElementById('error').hidden = false;
+  document.getElementById('loading').remove();
   throw e;
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -408,11 +409,15 @@ night.set(shade);
 const firstNight = nightOn ? setNight(true) : (ui.setNight(false), null); // a ?mode=night link starts dark, without a flash of day
 draw();
 // The detailed rooms arrive while the street view is already on screen
-const rooms = loadRooms(root, renderer, firstNight).then(async (meshes) => {
+// The loading screen waits for them, but never long on a slow connection: the street can be used before
+ui.progress(0.3);
+const patience = setTimeout(() => ui.progress(true), 12000);
+const rooms = loadRooms(root, renderer, firstNight, (e) => ui.progress(0.3 + 0.6 * Math.min(1, e.loaded / (e.total || 4.3e6)))).then(async (meshes) => {
   night.set(shade);
   solid.push(...meshes); touchable.push(...meshes);
   baked = meshes; order = '';
   await renderer.compileAsync(root, camera, scene); draw();
-}).catch((e) => { console.error(e); ui.say('The room could not be loaded. Check the connection and reload.'); });
+  requestAnimationFrame(() => ui.progress(true));
+}).catch((e) => { console.error(e); ui.progress(true); ui.say('The room could not be loaded. Check the connection and reload.'); }).finally(() => clearTimeout(patience));
 
 if (import.meta.env.DEV) window.__house = { setNight, get shade() { return shade; }, ready: () => firstNight, night, materials, indoor, THREE, rooms, roomLight, scene, camera, controls, groups, renderer, doors, world, walker, enter, leave, visit, draw, get mode() { return mode; } };

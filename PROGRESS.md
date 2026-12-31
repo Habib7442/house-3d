@@ -57,6 +57,17 @@ Only the living and dining room uses this so far. Needs Blender 5.3 (`D:\Blender
 - `src/build/indoor.js`: light inside the rooms.
 - 3D coordinates: house (x, y, z up) becomes three.js (x, z, -y). Paving is height 0, ground floor is 1 ft 2 in.
 
+## Branding
+
+- `src/brand.js`: name, logo, colours, link, WhatsApp number and texts. `vite.config.js` puts them into `index.html` and `plan.html` in place of `{{name}}` and so on.
+- After changing the brand, run `node tools/brand/make-images.mjs <dev server port>`. It makes the link preview and phone icon again.
+- The WhatsApp number is still the placeholder `91XXXXXXXXXX`.
+- The link preview needs the full site address. Vercel gives it by itself; elsewhere fill in `site` in `brand.js`.
+- The loading screen closes when the living room is ready, when it fails, or 12 seconds after the house is built.
+- Buttons, hint, room name, room list and floor labels were measured at 10 screen sizes, 320 to 1366 px wide, with no overlap.
+- Street-lamp glow at night was made smaller and softer (`night.js`).
+- `tools/video/record.mjs` records a walkthrough video. It has not been run to the end.
+
 ## Decisions by the owner
 
 - Keep the 2 ft 7 in landing and all assumptions from the plan review.

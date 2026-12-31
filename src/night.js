@@ -111,16 +111,16 @@ function fixtures() {
   const halo = [];
   for (const [x, y] of streetLamps) {
     add(new THREE.CylinderGeometry(0.12, 0.2, 14.6, 10), dark, x, y, 7); add(new THREE.BoxGeometry(0.14, 0.14, 3.6), dark, x, y - 1.7, 14.25);
-    add(new THREE.BoxGeometry(0.55, 0.16, 1.5), dark, x, y - 3, 14.2); add(new THREE.BoxGeometry(0.42, 0.06, 1.25), lit, x, y - 3, 14.09); halo.push([x, y - 3, 14, 7]);
+    add(new THREE.BoxGeometry(0.55, 0.16, 1.5), dark, x, y - 3, 14.2); add(new THREE.BoxGeometry(0.42, 0.06, 1.25), lit, x, y - 3, 14.09); halo.push([x, y - 3, 14, 3]);
   }
   for (const [x, y] of posts) {
     add(new THREE.BoxGeometry(0.5, 0.08, 0.5), dark, x, y, B.postH + 0.2); add(new THREE.BoxGeometry(0.36, 0.6, 0.36), lit, x, y, B.postH + 0.54); add(new THREE.BoxGeometry(0.5, 0.08, 0.5), dark, x, y, B.postH + 0.88);
-    halo.push([x, y, B.postH + 0.54, 3.2]);
+    halo.push([x, y, B.postH + 0.54, 1.7]);
   }
   const N = 64, d = new Uint8Array(N * N * 4);
-  for (let i = 0; i < N * N; i++) { const q = Math.hypot(i % N - 31.5, (i / N | 0) - 31.5) / 31.5, a = Math.max(0, 1 - q) ** 2.4 * 255; d.set([a, a, a, 255], i * 4); }
+  for (let i = 0; i < N * N; i++) { const q = Math.hypot(i % N - 31.5, (i / N | 0) - 31.5) / 31.5, a = Math.max(0, 1 - q) ** 2 * Math.exp(-3 * q) * 255; d.set([a, a, a, 255], i * 4); }
   const map = new THREE.DataTexture(d, N, N); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-  const haze = new THREE.SpriteMaterial({ map, color: new THREE.Color(0.6, 0.36, 0.17), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const haze = new THREE.SpriteMaterial({ map, color: new THREE.Color(0.5, 0.31, 0.15), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   for (const [x, y, z, s] of halo) { const p = new THREE.Sprite(haze); p.position.copy(v3(x, y, z)); p.scale.setScalar(s); p.name = 'glow'; g.add(p); }
   return { g, mats: [dark, lit, haze] };
 }

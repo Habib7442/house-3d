@@ -3,9 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:,">
-<title>House walkthrough</title>
+<link rel="icon" type="image/svg+xml" href="{{logo}}">
+<link rel="apple-touch-icon" href="{{phoneIcon}}">
+<meta name="theme-color" content="{{navy}}">
+<title>{{title}} | {{name}}</title>
+<meta name="description" content="{{description}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{name}}">
+<meta property="og:title" content="{{title}} | {{name}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{site}}">
+<meta property="og:image" content="{{preview}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
+  :root { --navy:{{navy}}; --edge-l:max(12px,env(safe-area-inset-left)); --edge-r:max(12px,env(safe-area-inset-right)); --top:calc(12px + env(safe-area-inset-top)); --bottom:calc(12px + env(safe-area-inset-bottom)) }
   html, body { margin:0; height:100%; overflow:hidden; background:#cfdde4; font:15px/1.4 system-ui,sans-serif; color:#26231f; overscroll-behavior:none }
   canvas { display:block; touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab }
   [hidden] { display:none !important }
@@ -17,15 +30,27 @@
   #floors .floor { position:fixed; left:0; top:0; min-height:40px; white-space:nowrap; background:#26231fd9; color:#fff; border-color:#fff6 }
   #floors .floor:hover, #floors .floor.on { background:#9a5a26; border-color:#fff }
   body:not([data-mode=street]) #floors { display:none }
-  #rooms { position:fixed; left:max(12px,env(safe-area-inset-left)); bottom:calc(68px + env(safe-area-inset-bottom)); width:min(270px,calc(100vw - 24px)); max-height:min(560px,calc(100dvh - 90px)); box-sizing:border-box; overflow:auto; overscroll-behavior:contain; background:#fffdf8; border:1px solid #cbc3b4; border-radius:8px; padding:6px 12px 12px }
+  #rooms { position:fixed; left:max(12px,env(safe-area-inset-left)); bottom:calc(68px + env(safe-area-inset-bottom)); width:min(270px,calc(100vw - 24px)); max-height:min(560px,calc(100dvh - 190px)); box-sizing:border-box; overflow:auto; overscroll-behavior:contain; background:#fffdf8; border:1px solid #cbc3b4; border-radius:8px; padding:6px 12px 12px }
   #rooms h2 { font-size:14px; margin:12px 0 4px; color:#6d665c; font-weight:600 }
   #rooms ul { list-style:none; margin:0; padding:0 }
   #rooms li button { width:100%; border-color:transparent; background:none; padding:0 8px }
   #rooms li button:hover { background:#f1eadc }
   #place, #hint, #say { position:fixed; margin:0; background:#26231fd9; color:#fff; border-radius:6px; padding:8px 12px; pointer-events:none }
-  #place { left:max(12px,env(safe-area-inset-left)); top:calc(12px + env(safe-area-inset-top)); font-weight:600 }
-  #hint { left:50%; top:calc(12px + env(safe-area-inset-top)); transform:translateX(-50%); width:max-content; max-width:min(430px,calc(100vw - 48px)); box-sizing:border-box; text-align:center }
-  #night-button { position:fixed; right:max(12px,env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top)); min-height:48px; padding:0 16px 0 12px; gap:8px; font-weight:600; border-radius:24px }
+  #place { left:var(--edge-l); top:calc(68px + env(safe-area-inset-top)); font-weight:600 }
+  #hint { left:50%; top:calc(12px + env(safe-area-inset-top)); transform:translateX(-50%); width:max-content; max-width:min(430px,calc(100vw - 24px)); box-sizing:border-box; text-align:center }
+  .pill { font:inherit; box-sizing:border-box; position:fixed; display:flex; align-items:center; min-height:48px; padding:0 16px 0 12px; gap:8px; font-weight:600; border:1px solid #cbc3b4; border-radius:24px; background:#fff; color:inherit; text-decoration:none; white-space:nowrap }
+  .pill:hover { background:#f1eadc }
+  #brand { left:var(--edge-l); top:var(--top); color:var(--navy); font-weight:700; font-size:17px }
+  #brand svg { height:30px; width:auto }
+  #night-button { right:var(--edge-r); top:var(--top) }
+  #contact { right:var(--edge-r); bottom:var(--bottom); padding:0 18px 0 14px; background:var(--navy); color:#fff; border-color:#fff6 }
+  #contact:hover { background:#22344f }
+  #contact svg { width:22px; height:22px; flex:none }
+  #loading { position:fixed; inset:0; z-index:9; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; background:var(--navy); color:#fff; font-weight:700; font-size:30px; transition:opacity .5s, visibility .5s }
+  #loading.done { opacity:0; visibility:hidden }
+  #loading svg { height:116px; width:auto }
+  #loading .bar { width:min(240px,60vw); height:4px; margin-top:10px; border-radius:2px; overflow:hidden; background:#ffffff24 }
+  #loading .bar i { display:block; height:100%; border-radius:2px; background:linear-gradient(90deg,{{gradient}}); background-size:min(240px,60vw) 100%; width:6%; transition:width .35s ease-out }
   #night-button svg { width:24px; height:24px; flex:none }
   #night-button .sun, [data-light=night] #night-button .moon { display:none }
   [data-light=night] #night-button .sun { display:block }
@@ -34,21 +59,33 @@
   @media (prefers-reduced-motion:reduce) { #night-button svg { animation:none !important } }
   body[data-light=night] { background:#0c1424 }
   #say { left:50%; top:50%; transform:translate(-50%,-50%) }
-  @media (max-width:760px) { #hint { top:calc(70px + env(safe-area-inset-top)) } }
+  @media (max-width:900px) { body:has(#rooms:not([hidden])) #floors { display:none } }
+  @media (max-width:700px) {
+    #hint { top:calc(70px + env(safe-area-inset-top)) }
+    body[data-mode=walk] #hint { top:calc(116px + env(safe-area-inset-top)) }
+    #contact { bottom:calc(68px + env(safe-area-inset-bottom)) }
+    body:has(#rooms:not([hidden])) :is(#contact, #hint) { display:none }
+  }
+  @media (max-height:500px) { body[data-mode=street] #hint { left:auto; right:var(--edge-r); top:calc(70px + env(safe-area-inset-top)); transform:none } }
   #error { position:fixed; inset:0; display:grid; place-items:center; padding:24px; text-align:center }
 </style>
 </head>
 <body>
+<div id="loading" role="status" aria-label="Loading">{{pin}}<div>{{name}}</div><div class="bar"><i></i></div></div>
 <div id="floors"></div>
+<a id="brand" class="pill" href="{{link}}" target="_blank" rel="noopener" aria-label="{{name}} website, opens in a new tab">{{pin}}{{name}}</a>
 <p id="place" aria-live="polite" hidden></p>
 <p id="hint"></p>
 <p id="say" role="status" hidden></p>
 <div id="rooms" role="group" aria-label="Rooms" hidden><div id="rooms-list"></div></div>
-<button id="night-button" title="Switch to night">
+<button id="night-button" class="pill" title="Switch to night">
   <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4a8.6 8.6 0 1 0 10.6 10.6z" fill="#3c4f86"/></svg>
   <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6" fill="#e08a1e"/><path d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M19.2 4.8l-2.1 2.1M6.9 17.1l-2.1 2.1" stroke="#e08a1e" stroke-width="2.2" stroke-linecap="round"/></svg>
   <span>Night</span>
 </button>
+<a id="contact" class="pill" href="{{whatsapp}}" target="_blank" rel="noopener">
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3.2 20.8l1.3-4.6A9 9 0 1 1 7.9 19.6z"/><path d="M8.2 10h7.6M8.2 13.6h5"/></svg>{{button}}
+</a>
 <nav aria-label="Main">
   <button id="rooms-button" aria-expanded="false" aria-controls="rooms">Rooms</button>
   <button id="street-button" hidden>Back to street</button>
