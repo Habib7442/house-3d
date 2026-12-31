@@ -8,7 +8,7 @@ export const brand = {
     navy: '#101B2D',                              // name, loading screen
     gradient: ['#3E5BF0', '#6F57EC', '#16C0A6'],  // loading bar
   },
-  whatsapp: '91XXXXXXXXXX',                       // country code and number, digits only
+  whatsapp: '916000163450',                       // country code and number, digits only
   message: 'Hi Locallify, I saw the 3D house walkthrough and want one for my project.',
   button: 'Get this for your project',
   title: '3D house walkthrough',
