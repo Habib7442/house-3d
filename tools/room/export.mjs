@@ -91,6 +91,8 @@ const inZone = (q) => q.floor === f.id && (q.x ?? q.x0) < B.zone.x1 && (q.y ?? q
 fs.mkdirSync(new URL('./cache/', import.meta.url), { recursive: true });
 fs.writeFileSync(new URL(`./cache/${id}.json`, import.meta.url), JSON.stringify({
   id, base, top, zone: B.zone, faces, own, block, scenery, leaves, furniture: items, rugs: H.rugs.filter(inZone), lights: H.ceilingLights.filter(inZone), fans: H.fans.filter(inZone),
-  openings: f.openings.map((o) => ({ ...o, along: H.wallOf(f, o).along, rect: H.openingRect(f, o) })), sun: [-26 - 12, -42 - 14, 52], // same sun as main.js: towards the light
+  openings: f.openings.map((o) => ({ ...o, along: H.wallOf(f, o).along, rect: H.openingRect(f, o) })), // Night only: lamps of the rooms next door, seen through the open doors, and the stair landing
+  nightFill: [...H.ceilingLights.filter((q) => q.floor === f.id && !inZone(q)).map((q) => ({ x: q.x, y: q.y, z: top - 1, w: 420 })), { x: 21, y: 19.5, z: 9, w: 100 }],
+  sun: [-26 - 12, -42 - 14, 52], // same sun as main.js: towards the light
 }));
 console.log(`${id}: ${faces.length} faces, ${own.length} own solids, ${block.length} light blockers`);

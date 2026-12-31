@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as T from './textures.js';
-import { lightIndoors } from './indoor.js';
+import { lightIndoors, lightOutdoors } from './indoor.js';
 
 const m = (color, roughness = 0.85, o) => new THREE.MeshStandardMaterial({ color, roughness, shadowSide: THREE.DoubleSide, ...o });
 
@@ -63,6 +63,6 @@ export function makeMaterials() {
   };
   // Everything that can be seen in a room gets the indoor light
   const outside = ['paving', 'yard', 'ground', 'road', 'kerb', 'line', 'plain', 'carPaint', 'carTrim', 'carGlass', 'plate', 'tyre', 'rim', 'headlight', 'tail', 'glow', 'stone', 'coping', 'plinth', 'bark'];
-  for (const [k, v] of Object.entries(all)) if (!outside.includes(k)) lightIndoors(v);
+  for (const [k, v] of Object.entries(all)) if (!outside.includes(k)) lightIndoors(v, k === 'glass'); else if (k !== 'glow') lightOutdoors(v);
   return all;
 }

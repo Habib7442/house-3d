@@ -3,6 +3,7 @@
 // A second small map darkens corners and the floor under furniture.
 import * as THREE from 'three';
 import { ceilingLights, clearRect, floors, heights as H, stairs } from '../house.js';
+import { OUTDOOR, outdoorUniforms } from '../night.js';
 
 const NX = 24, NY = 36, S = 4, MAX = 4; // plan size in feet, samples per foot, lamps per zone
 const W = NX * S, HT = NY * S * floors.length;
@@ -13,6 +14,7 @@ export const indoor = {
   uLampColor: { value: new THREE.Color('#ffdfb8') },
   uDaylight: { value: new THREE.Color('#fff6ea') },     // light that comes in from windows
   uDayPower: { value: 1 },
+  uLampFill: { value: 0.3 },                            // share of the lamp light that is even everywhere
 };
 
 export function bakeIndoor(solids) {
@@ -69,7 +71,7 @@ const FUNCS = /* glsl */`
 varying vec3 vHousePos;
 uniform sampler2D uRooms, uShade;
 uniform vec4 uLamps[LAMPS];
-uniform float uLampPower, uDayPower;
+uniform float uLampPower, uDayPower, uLampFill;
 uniform vec3 uLampColor, uDaylight;
 vec2 houseUV( vec3 p, float level ) { return vec2( p.x / ${NX}.0, ( clamp( -p.z, 0.02, ${NY - 0.02} ) / ${NY}.0 + level ) / ${floors.length}.0 ); }
 `;
@@ -95,7 +97,7 @@ const LIGHT = /* glsl */`
     // Sky light is mostly blocked by the walls
     reflectedLight.indirectDiffuse *= 0.2 * ao;
     reflectedLight.indirectSpecular *= 0.35 * ao * ( 0.35 + 0.65 * uDayPower );
-    vec3 light = uDaylight * uDayPower * 0.5 + uLampColor * uLampPower * 0.3;
+    vec3 light = uDaylight * uDayPower * 0.5 + uLampColor * uLampPower * uLampFill;
     light *= 0.88 + 0.12 * hb.y;
     vec3 view = normalize( cameraPosition - vHousePos );
     vec3 shine = vec3( 0.0 );
@@ -121,24 +123,53 @@ const LIGHT = /* glsl */`
       seen = mix( seen, vec3( 0.72, 0.69, 0.63 ), smoothstep( 0.3, 0.38, r.y ) );
       reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * 0.4 + seen * light * 0.75 * material.specularColorBlended;
     }
+    #ifdef NIGHT_GLASS
+    reflectedLight.indirectDiffuse *= 1.0 - 0.92 * uNight; // clear glass, so the night outside stays dark blue
+    if ( uNight > 0.0 && all( greaterThan( vHousePos, uGlassMin - 1.0 ) ) && all( lessThan( vHousePos, uGlassMax + 1.0 ) ) ) { // the lit room, faint in its own windows
+      vec3 r = reflect( -view, hn ), p = clamp( vHousePos, uGlassMin + 0.01, uGlassMax - 0.01 );
+      vec3 t = max( ( uGlassMax - p ) / r, ( uGlassMin - p ) / r );
+      r = p + r * min( t.x, min( t.y, t.z ) ) - uGlassEye;
+      reflectedLight.indirectSpecular += textureLod( uGlassEnv, r, 0.5 ).rgb * uGlassGain * uNight * ( 0.22 + 0.78 * pow( 1.0 - max( 0.0, dot( hn, view ) ), 4.0 ) );
+    }
+    #endif
+  } else if ( uNight > 0.0 ) {
+    reflectedLight.indirectDiffuse += outsideLamps( vHousePos, normalize( mix( hn, hb, 0.4 ) ) ) * material.diffuseContribution;
   }
 }
 `;
 
-export function lightIndoors(material) {
-  material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, indoor);
-    s.defines = { ...s.defines };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHousePos;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
+const vertex = (s) => s.replace('#include <common>', '#include <common>\nvarying vec3 vHousePos;')
+  .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 housePos = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
           housePos = instanceMatrix * housePos;
         #endif
         vHousePos = ( modelMatrix * housePos ).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define LAMPS ${Math.max(1, indoor.uLamps.value.length)}\n${FUNCS}`)
+
+// Things that are never in a room: only the outside lamps at night
+export function lightOutdoors(material) {
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, outdoorUniforms);
+    s.vertexShader = vertex(s.vertexShader);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vHousePos;\n${OUTDOOR}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        if ( uNight > 0.0 ) reflectedLight.indirectDiffuse += outsideLamps( vHousePos, inverseTransformDirection( normal, viewMatrix ) ) * material.diffuseContribution;`);
+  };
+  material.customProgramCacheKey = () => 'outdoor';
+  return material;
+}
+
+// What the windows of the baked room reflect at night (filled in by room.js)
+export const nightGlass = { uGlassEnv: { value: null }, uGlassGain: { value: 0 }, uGlassMin: { value: new THREE.Vector3() }, uGlassMax: { value: new THREE.Vector3() }, uGlassEye: { value: new THREE.Vector3() } };
+const GLASS = 'uniform samplerCube uGlassEnv; uniform float uGlassGain; uniform vec3 uGlassMin, uGlassMax, uGlassEye;';
+
+export function lightIndoors(material, glass) {
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, indoor, outdoorUniforms, glass && nightGlass);
+    s.vertexShader = vertex(s.vertexShader);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n#define LAMPS ${Math.max(1, indoor.uLamps.value.length)}\n${glass ? `#define NIGHT_GLASS\n${GLASS}` : ''}\n${FUNCS}${OUTDOOR}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${LIGHT}`);
   };
-  material.customProgramCacheKey = () => 'indoor';
+  material.customProgramCacheKey = () => (glass ? 'indoor glass' : 'indoor');
   return material;
 }

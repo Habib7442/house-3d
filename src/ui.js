@@ -5,7 +5,7 @@ import { v3 } from './build/builder.js';
 const $ = (id) => document.getElementById(id);
 const LABEL_AT = { ground: [5.2, -0.3, 9.6], first: [5.2, -0.3, 20.4], terrace: [5.2, -0.3, 27] };
 
-export function makeUI({ enter, leave, visit }) {
+export function makeUI({ enter, leave, visit, toggleNight }) {
   const labels = {}, rooms = $('rooms'), toggle = $('rooms-button'), hint = $('hint'), say = $('say');
   const touch = matchMedia('(pointer: coarse)').matches;
   let mode = 'street', place = '', done = new Set(), timer = 0;
@@ -40,6 +40,9 @@ export function makeUI({ enter, leave, visit }) {
     rooms.querySelector('button').focus({ preventScroll: true });
   });
   $('street-button').addEventListener('click', () => leave());
+  const night = $('night-button'); let dark = false, busy = false;
+  const paint = () => { night.setAttribute('aria-busy', busy); night.title = dark ? 'Switch to day' : 'Switch to night'; night.setAttribute('aria-label', busy ? 'Loading night' : night.title); night.querySelector('span').textContent = busy ? 'Loading…' : dark ? 'Day' : 'Night'; };
+  night.addEventListener('click', () => toggleNight());
 
   function setHint() {
     const t = mode === 'street' ? (touch ? 'Tap a floor to go inside. Drag to look around the house.' : 'Click a floor to go inside. Drag to look around the house.')
@@ -59,6 +62,8 @@ export function makeUI({ enter, leave, visit }) {
       setHint();
     },
     setPlace(name) { if (name !== place) { place = name; $('place').textContent = name; } },
+    setNight(on) { dark = on; document.body.dataset.light = on ? 'night' : 'day'; paint(); },
+    loading(on) { busy = on; paint(); },
     used(what) { if (!done.has(what)) { done.add(what); setHint(); } },
     say(text) { say.textContent = text; say.hidden = false; clearTimeout(timer); timer = setTimeout(() => { say.hidden = true; }, 2200); },
     highlight(id) { for (const [k, b] of Object.entries(labels)) b.classList.toggle('on', k === id); },

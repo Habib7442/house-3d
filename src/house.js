@@ -231,6 +231,9 @@ export const neighbours = {
   yards: [{ x0: -101, x1: -3.05, y0: -18, y1: 46 }, { x0: 27.05, x1: 124, y0: -18, y1: 46 }, { x0: -28, x1: 42, y0: 46, y1: 102 }],
 };
 
+// Lamp posts on the kerb, shown only in Night mode (ASSUMED)
+export const streetLamps = [[-8, -18.3], [31, -18.3]];
+
 // ---------- outside finishes (ASSUMED layout, materials from the brief) ----------
 export const facade = {
   stone: { x0: 14, x1: 24 },        // beige stone, full height on the right bay

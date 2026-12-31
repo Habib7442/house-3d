@@ -10,7 +10,8 @@ Brief: `HOUSE_PROMPT.md`. Work stage by stage and stop after each stage for appr
 | 3. Moving around | Done and approved |
 | 4. Inside | Done and approved |
 | Test: realistic living and dining room, made in Blender | Done, waiting for review |
-| 5. Extras | Not started. Do not start before the owner says so |
+| Day / Night switch (no Dusk) | Done with the final bake, waiting for review |
+| 5. Other extras | Not started. Do not start before the owner says so |
 
 ## Commands
 
@@ -30,7 +31,17 @@ Only the living and dining room uses this so far. Needs Blender 5.3 (`D:\Blender
 - Another room: add it to `src/baked.js` and write a placement file in `tools/room/rooms/`.
 - `src/build/room.js` loads the result. The light is in the lightmaps; `roomLight.exposure` sets the brightness. `RANGE` must be the same there and in `build.py`.
 - The checks still test the furniture and walls of a baked room, because `Builder.keep` keeps them as invisible solids.
-- Light is fixed at daytime. Stage 5, Dusk and Night: a baked room needs a second set of lightmaps.
+- Night: add `night` as the last word of `bake`, `view`, `export` or `still`. It uses the same `.blend` and light coordinates with daylight off and lamps on (`opened()` in `build.py`), and writes only `*-night-*` files. The GLB and the day files are not touched. Quick bake: `bake 16 512 night`, 2 minutes. Final: `bake 64 1024 night`, 17 minutes, then `view 64 night` and `export night`.
+
+## Day and Night
+
+- `src/night.js` blends everything with one number from 0 (day) to 1 (night). At 0 every value is the old one, so Day does not change. `setNight()` in `main.js` runs the 1 second fade. `?mode=night` starts at night.
+- Night files (about 1.1 MB) are fetched on first use by `loadNight()` in `room.js`. If that fails, the page stays in Day and says so.
+- Outside lamps are not real lights. Their light is worked out once into two small 3D tables (`prepareOutside`). A new lamp is one `lamp(...)` line in `night.js`.
+- Street lamps, gate lanterns and lit neighbour windows exist only at night.
+- Baked at night: living, dining and the ground floor stairs. All other rooms use the shader lamps in `indoor.js`, up to 4 per room, without shadows: guest room, kitchen, utility and bathroom on the ground floor, the whole first floor, and the terrace stair room.
+- Brightness: `roomLight.nightGain` for the baked room, `uLampPower` and `uLampFill` in `night.js` for the others.
+- Nearest parts are drawn first (`layers` in `main.js`), so hidden parts cost nothing.
 
 ## Files
 
@@ -60,8 +71,8 @@ Only the living and dining room uses this so far. Needs Blender 5.3 (`D:\Blender
 - Shadows update only while a door moves, and frames are drawn only while something changes. Stage 5 (walking person) must keep the loop awake with `wake()`.
 - The gap between the flights is a 2 ft 8 in dead end on the ground floor. The sides under the stairs are panelled so the storage is closed.
 - Finish layout, plants and car positions are in `house.js` (`facade`, `site`), marked ASSUMED.
-- Wall lights are off by day (`lamp.emissiveIntensity` 0, `glow` hidden). Stage 5, Dusk and Night: raise `lamp.emissiveIntensity`, set `glow.visible` and `glow.opacity`, and add a few lights.
-- Indoor light is worked out in the material shader, per room, so it never shines through walls and needs no real lamps. Stage 5: change `indoor.uDayPower`, `uLampPower` and `uDaylight` in `indoor.js`.
+- Wall lights are off by day (`lamp.emissiveIntensity` 0, `glow` hidden). `night.js` turns them on.
+- Indoor light is worked out in the material shader, per room, so it never shines through walls and needs no real lamps. `night.js` changes its values at night.
 - Furniture is a list in `house.js` (`furniture`, `rugs`, `ceilingLights`, `fans`), all ASSUMED. `npm run check` tests that it fits its room and stays 2 ft from doors, out of door swings, off the stairs and off the viewpoints.
 - Mirrors and steel show a plain made-up room, not a true reflection (too slow for phones). Ceiling fans do not turn.
 - The houses across the road (`across`) are hidden in the street view, because the camera stands there. The street camera only turns on the road side.

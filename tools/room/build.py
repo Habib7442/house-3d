@@ -4,7 +4,9 @@ Steps:  scene                      builds the room and saves cache/<room>.blend
         bake <samples> <size>      one lightmap per object group, denoised, into cache/<room>/ (add group names to bake only those)
         still <samples> <file> [width height camera]
         view <samples>             public/rooms/<room>-view.hdr, the reflections
-        export                     public/rooms/<room>.glb and its lightmaps"""
+        export                     public/rooms/<room>.glb and its lightmaps
+Night:  add "night" as the last word of bake, clean, still, view or export. Same model and light coordinates, daylight off, lamps on.
+        export night writes only the night lightmaps, never the GLB."""
 import math, os, sys, time, importlib
 sys.path.insert(0, os.path.dirname(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'rooms'))
 import bpy, bmesh
@@ -12,7 +14,7 @@ import numpy as np
 from mathutils import Vector
 from lib import *
 
-args = sys.argv[sys.argv.index('--') + 1:]; room, step, opt = args[0], args[1], args[2:]
+args = sys.argv[sys.argv.index('--') + 1:]; NIGHT = args[-1] == 'night'; room, step, opt = args[0], args[1], args[2:len(args) - NIGHT]; TAG = '-night' if NIGHT else ''
 BLEND = CACHE / f'{room}.blend'; OUT = CACHE / room; OUT.mkdir(exist_ok=True); WEB = HERE.parent.parent / 'public' / 'rooms'
 RANGE = 1.5   # brightest light a lightmap can hold; the website multiplies by it
 t0 = time.time(); say = lambda *a: print('ROOM', f'{time.time() - t0:6.1f}s', *a, flush=True)
@@ -98,6 +100,24 @@ def pack_planes(o):
     for (t, v, x0, y0, w, h), (px, py) in zip(R, pos):
         for l, a, b in v: a, b = a - x0, b - y0; uv[l].uv = ((px + (b if t else a)) / width, (py + (a if t else b)) / width)
 
+WARM = (1, .70, .43) # about 3000 K, as a camera set for indoor light sees it
+def opened():
+    """The saved room, with its lamps switched to night if asked."""
+    bpy.ops.wm.open_mainfile(filepath=str(BLEND))
+    if not NIGHT: return
+    d = scene_data(room); s = bpy.context.scene
+    for o in [q for q in s.objects if q.type == 'LIGHT' and not q.data.cycles.is_portal]: bpy.data.objects.remove(o)
+    b = s.world.node_tree.nodes['Background'].inputs; b[0].default_value = (.16, .28, .62, 1); b[1].default_value = .06
+    for m in bpy.data.materials: # ceiling panels, dining globes, lampshade
+        k = 9 if m.name == 'lampwarm' else 2 if m.name == 'shade' else 9 if m.use_nodes and any(w in m.name for w in ('globe', 'glass')) and 'lamp' in m.name else 0
+        if k: n = m.node_tree.nodes['Principled BSDF'].inputs; n['Emission Color'].default_value = (*WARM, 1); n['Emission Strength'].default_value = k
+    def bulb(x, y, z, w, r=.25): l = bpy.data.lights.new('bulb', 'POINT'); l.energy = w; l.color = WARM; l.shadow_soft_size = r; o = bpy.data.objects.new('bulb', l); o.location = (x, y, z); s.collection.objects.link(o)
+    f = next((q for q in d['furniture'] if q['type'] == 'lamp'), None)
+    if f: bulb((f['x0'] + f['x1']) / 2, (f['y0'] + f['y1']) / 2, 4.95, 130, .12)
+    for q in d['lights']: # ceiling panels throw most of their light down, in pools
+        if not q.get('hang'): l = bpy.data.lights.new('pool', 'AREA'); l.shape = 'DISK'; l.size = .84; l.spread = math.radians(105); l.energy = 95; l.color = WARM; o = bpy.data.objects.new('pool', l); o.location = (q['x'], q['y'], d['top'] - .11); s.collection.objects.link(o)
+    for q in d.get('nightFill', []): bulb(q['x'], q['y'], q['z'], q['w'], .5)
+
 def groups(): return [o for o in bpy.context.scene.objects if o.type == 'MESH' and not o.name.startswith(('block', 'doors'))]
 
 def blur(a, k):
@@ -136,7 +156,7 @@ def denoise(path, guides):
     f = sc.render.image_settings; f.file_format = 'OPEN_EXR'; f.color_depth = '16'; out = str(path).replace('.exr', '_dn.exr'); sc.render.filepath = out; bpy.ops.render.render(write_still=True, scene=sc.name); bpy.data.scenes.remove(sc); return out
 
 def bake(samples, size, only):
-    bpy.ops.wm.open_mainfile(filepath=str(BLEND)); s = cycles(samples); s.render.bake.margin = 0; s.render.bake.use_clear = False; times = {}
+    opened(); s = cycles(samples); s.render.bake.margin = 0; s.render.bake.use_clear = False; times = {}
     for o in groups():
         if only and o.name not in only: continue
         t = time.time(); n = size // 2 if o.name in ('stairs', 'soft', 'leaves') else size; img = bpy.data.images.new('lm', n, n, float_buffer=True, alpha=False); img.colorspace_settings.name = 'Non-Color'
@@ -151,13 +171,13 @@ def bake(samples, size, only):
         q = bpy.data.images.new('n', n, n, float_buffer=True, alpha=False); q.colorspace_settings.name = 'Non-Color'
         for m, x, u in nodes: x.image = q
         s.cycles.samples = 1; bpy.ops.object.bake(type='NORMAL', normal_space='OBJECT', margin=0); s.cycles.samples = samples; a = pixels(q)[..., :3]; mask = a.max(-1) > 0
-        np.savez(OUT / f'{o.name}.npz', light=light, normal=a * 2 - 1, mask=mask); clean(o.name); times[o.name] = round(time.time() - t, 1); say('baked', o.name, n, times[o.name], 's', f'{mask.mean():.0%} used')
+        np.savez(OUT / f'{o.name}{TAG}.npz', light=light, normal=a * 2 - 1, mask=mask); clean(o.name + TAG); times[o.name] = round(time.time() - t, 1); say('baked', o.name, n, times[o.name], 's', f'{mask.mean():.0%} used')
         for m, x, u in nodes: m.node_tree.nodes.remove(x); m.node_tree.nodes.remove(u)
     say('BAKE TOTAL', round(sum(times.values()), 1), 's', times)
 
 CAMS = {'corner': ((13.1, 1.3, 5.25), (3.6, 12.6, 3.2), 82), 'back': ((1.5, 23.4, 5.25), (10, 4, 3.6), 64), 'entry': ((7.2, 1.6, 5.25), (8.2, 18, 4.0), 64)}
 def still(samples, path, w=1600, h=900, cam='corner'):
-    bpy.ops.wm.open_mainfile(filepath=str(BLEND)); s = cycles(samples); s.cycles.use_denoising = True; s.cycles.glossy_bounces = 4
+    opened(); s = cycles(samples); s.cycles.use_denoising = True; s.cycles.glossy_bounces = 4
     e, a, fov = CAMS[cam]; c = bpy.data.cameras.new('c'); c.angle = math.radians(fov); o = bpy.data.objects.new('c', c); o.location = e; o.rotation_euler = (Vector(a) - Vector(e)).to_track_quat('-Z', 'Y').to_euler(); s.collection.objects.link(o); s.camera = o
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = int(w), int(h), 100; s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; s.view_settings.exposure = EXPOSE
     s.render.image_settings.file_format = 'PNG'; s.render.filepath = os.path.abspath(path); bpy.ops.render.render(write_still=True); say('still', path)
@@ -165,17 +185,18 @@ EXPOSE = 2.8
 
 def view(samples):
     """An HDRI taken from the middle of this room, for its own reflections."""
-    bpy.ops.wm.open_mainfile(filepath=str(BLEND)); s = cycles(samples); s.cycles.use_denoising = True; d = scene_data(room); z = d['zone']
+    opened(); s = cycles(samples); s.cycles.use_denoising = True; d = scene_data(room); z = d['zone']
     c = bpy.data.cameras.new('p'); c.type = 'PANO'; c.panorama_type = 'EQUIRECTANGULAR'; o = bpy.data.objects.new('p', c); o.location = ((z['x0'] + z['x1']) / 2, 11, 5); o.rotation_euler = (math.pi / 2, 0, -math.pi / 2); s.collection.objects.link(o); s.camera = o
-    WEB.mkdir(parents=True, exist_ok=True); s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = 512, 256, 100; s.render.image_settings.file_format = 'HDR'; s.render.filepath = str(WEB / f'{room}-view.hdr'); bpy.ops.render.render(write_still=True); say('view')
+    WEB.mkdir(parents=True, exist_ok=True); s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = 512, 256, 100; s.render.image_settings.file_format = 'HDR'; s.render.filepath = str(WEB / f'{room}{TAG}-view.hdr'); bpy.ops.render.render(write_still=True); say('view')
 
 def export():
     bpy.ops.wm.open_mainfile(filepath=str(BLEND)); WEB.mkdir(parents=True, exist_ok=True)
     s = bpy.context.scene; s.render.image_settings.file_format = 'WEBP'; s.render.image_settings.quality = 88; s.view_settings.view_transform = 'Standard'
     for o in groups():
-        i = bpy.data.images.load(str(OUT / f'{o.name}_dn.exr')); a = np.empty(i.size[0] * i.size[1] * 4, 'f'); i.pixels.foreach_get(a); a = np.clip(a.reshape(-1, 4) / RANGE, 0, 1); a[:, 3] = 1
+        i = bpy.data.images.load(str(OUT / f'{o.name}{TAG}_dn.exr')); a = np.empty(i.size[0] * i.size[1] * 4, 'f'); i.pixels.foreach_get(a); a = np.clip(a.reshape(-1, 4) / RANGE, 0, 1); a[:, 3] = 1
         a[:, :3] = np.where(a[:, :3] <= .0031308, a[:, :3] * 12.92, 1.055 * np.maximum(a[:, :3], 1e-6) ** (1 / 2.4) - .055)
-        j = bpy.data.images.new(o.name, *i.size); j.pixels.foreach_set(a.ravel()); j.filepath_raw = str(WEB / f'{room}-{o.name}.webp'); j.file_format = 'WEBP'; j.save(filepath=j.filepath_raw, quality=97)
+        j = bpy.data.images.new(o.name, *i.size); j.pixels.foreach_set(a.ravel()); j.filepath_raw = str(WEB / f'{room}{TAG}-{o.name}.webp'); j.file_format = 'WEBP'; j.save(filepath=j.filepath_raw, quality=97)
+    if NIGHT: return say({f.name: f.stat().st_size // 1024 for f in WEB.glob('*night*')}, 'KB')
     bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in groups()]
     bpy.ops.export_scene.gltf(filepath=str(WEB / f'{room}.glb'), export_format='GLB', use_selection=True, export_image_format='WEBP', export_image_quality=80, export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,
         export_draco_position_quantization=14, export_draco_normal_quantization=10, export_draco_texcoord_quantization=14, export_animations=False, export_apply=False)
@@ -183,7 +204,7 @@ def export():
 
 if step == 'scene': build()
 elif step == 'bake': bake(int(opt[0]), int(opt[1]), opt[2:])
-elif step == 'clean': [clean(g) for g in opt]
+elif step == 'clean': [clean(g + TAG) for g in opt]
 elif step == 'still': still(int(opt[0]), *opt[1:])
 elif step == 'view': view(int(opt[0]))
 elif step == 'export': export()

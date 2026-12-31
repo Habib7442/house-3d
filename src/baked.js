@@ -7,6 +7,7 @@ export const bakedRooms = [
     doors: ['d-guest', 'd-bath-g', 'd-kitchen', 'd-storage'], // frames and leaves with the new wood
     mainDoor: 'main-door',                                    // outside keeps its look
     glb: '/rooms/living-dining.glb', lightmaps: '/rooms/living-dining-',
+    nightmaps: '/rooms/living-dining-night-', parts: ['shell', 'wood', 'stairs', 'floor', 'seats', 'small', 'leaves', 'soft'],
   },
 ];
 const STAIR = /^(flight|landing|panel under|handrail|baluster|railing)/, FINISH = /^(floor tiles|skirting|door sill|curtain)/;

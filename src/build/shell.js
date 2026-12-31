@@ -297,5 +297,5 @@ export function buildShell(materials) {
   bakeIndoor(Object.values(groups).flatMap((g) => g.userData.solids));
   const street = buildStreet(materials);
   root.add(street.near, street.across);
-  return { root, groups, across: street.across };
+  return { root, groups, across: street.across, windows: street.windows };
 }

@@ -8,7 +8,7 @@ export function buildStreet(materials) {
   const near = new THREE.Group(), across = new THREE.Group(), r = random(3);
   near.name = 'street'; across.name = 'across';
   const lists = { near: [], across: [] };
-  let list;
+  let list, panes;
   const tint = (g, color) => {
     if (g.index) g = g.toNonIndexed();
     g.deleteAttribute('uv');
@@ -37,6 +37,8 @@ export function buildStreet(materials) {
         const a = doorway ? 1.8 : 2.4, b0 = doorway ? 0 : 3, b1 = 7;
         box(c - a - 0.2, c + a + 0.2, ...out(0, 0.08), z + b0, z + b1 + 0.2, trim);
         box(c - a, c + a, ...out(0.08, 0.12), z + b0, z + b1, doorway && k === 0 ? '#6e4a30' : dark);
+        // Some rooms have their light on at night
+        if (!doorway && Math.sin((c + k * 17) * 12.9) > 0.15) { const y = out(0.13, 0.13)[0]; panes.push([c, y, z + (b0 + b1) / 2, a * 2, b1 - b0, f, 0.55 + 0.45 * Math.abs(Math.sin(c * 7 + k))]); }
         if (!doorway) box(c - 0.08, c + 0.08, ...out(0.12, 0.16), z + b0, z + b1, trim);
         box(c - a - 0.5, c + a + 0.5, ...out(0, 1.5), z + 7.5, z + 7.75, trim); // sunshade
       }
@@ -68,14 +70,20 @@ export function buildStreet(materials) {
     }
   }
 
+  const windows = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, visible: false });
   for (const side of ['near', 'across']) {
-    list = lists[side];
+    list = lists[side]; panes = [];
     for (const h of neighbours[side].houses) house(h);
     for (const t of neighbours[side].trees) tree(...t);
     if (side === 'near') for (const p of neighbours.yards) box(p.x0, p.x1, p.y0, p.y1, -0.3, -0.05, '#b3aa9a');
     const m = new THREE.Mesh(mergeGeometries(list), materials.plain);
     m.name = 'plain'; m.receiveShadow = side === 'near';
-    (side === 'near' ? near : across).add(m);
+    const lit = new THREE.Mesh(mergeGeometries(panes.map(([x, y, z, w, h, f, b]) => {
+      const g = new THREE.PlaneGeometry(w, h); if (f < 0) g.rotateY(0); else g.rotateY(Math.PI);
+      g.translate(x, z, -y); const c = new Float32Array(12); for (let i = 0; i < 4; i++) c.set([1.0 * b, 0.60 * b, (i < 2 ? 0.27 : 0.22) * b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+    })), windows);
+    lit.name = 'glow';
+    (side === 'near' ? near : across).add(m, lit);
   }
-  return { near, across };
+  return { near, across, windows };
 }

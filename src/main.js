@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeMaterials } from './build/materials.js';
 import { buildShell } from './build/shell.js';
-import { loadRooms, roomAround, roomLight } from './build/room.js';
+import { loadNight, loadRooms, roomAround, roomLight } from './build/room.js';
+import { indoor } from './build/indoor.js';
+import { makeNight, prepareOutside } from './night.js';
 import { sky } from './build/textures.js';
 import { v3 } from './build/builder.js';
 import { floors, heights as H, places } from './house.js';
@@ -36,7 +38,8 @@ const scene = new THREE.Scene();
   pm.dispose();
 }
 scene.fog = new THREE.Fog('#d6dede', 60, 118);
-scene.add(new THREE.HemisphereLight('#f4f7ff', '#d6cdbf', 1.0));
+const hemi = new THREE.HemisphereLight('#f4f7ff', '#d6cdbf', 1.0);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff1d8', 3);
 sun.position.set(-26, 52, 42);
 sun.target.position.set(12, 0, -14);
@@ -47,7 +50,8 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
-const { root, groups, across } = buildShell(makeMaterials());
+const materials = makeMaterials(), { root, groups, across, windows } = buildShell(materials);
+const night = makeNight({ scene, sun, hemi, materials, indoor, windows, roomLight });
 across.visible = false; // houses over the road: hidden while the camera stands there
 scene.add(root);
 
@@ -284,11 +288,25 @@ function readKeys() {
   };
 }
 
+// ---------- draw what is nearest first, so the parts hidden behind it cost nothing ----------
+let baked = [], order = '';
+const opaque = (g) => { const l = []; g.traverse((o) => { if (o.isMesh && o.name !== 'glow' && !o.material.transparent) l.push(o); }); return l; };
+const layers = Object.fromEntries([...Object.entries(groups), ['street', root.getObjectByName('street')], ['across', across]].map(([k, g]) => [k, opaque(g)]));
+scene.onBeforeRender = (_, __, c) => {
+  const { x, y, z } = c.position, level = y - H.plinth, inside = x > 0 && x < 24 && z < 0 && z > -36 && level > 0;
+  const f = inside ? [...floors].reverse().find((q) => level > q.level).id : 'out', key = roomAround(c.position) ? 'room' : f;
+  if (key === order) return;
+  order = key;
+  for (const [k, l] of Object.entries(layers)) { const o = k === f ? -2 : f === 'out' && /garden|boundary|ground|first|terrace/.test(k) ? -1 : /street|across/.test(k) ? 2 : 0; for (const m of l) m.renderOrder = o; }
+  for (const m of baked) m.renderOrder = key === 'room' ? -3 : f === 'out' ? 1 : -1;
+};
+
 // ---------- frame loop: runs only while something moves ----------
-const ui = makeUI({ enter, leave, visit });
+const ui = makeUI({ enter, leave, visit, toggleNight: () => setNight(!nightOn) });
 const middle = new THREE.Vector3(12, 10, -12);
 let running = false, last = 0, idle = 0, single = false;
 function render() {
+  night.follow(camera);
   // Haze hides the edge of the land but always starts well behind the house
   const d = camera.position.distanceTo(middle);
   scene.fog.near = d + 40; scene.fog.far = d + 200;
@@ -308,11 +326,11 @@ function wake(fresh) {
   requestAnimationFrame(frame);
 }
 function advance(dt) {
-  let busy = false;
+  let busy = fade(dt);
   if (mode === 'flying') { fly(dt); busy = true; }
   else if (mode === 'walk') {
     const k = readKeys(), on = k.forward || k.side, had = !!walker.path;
-    busy = walker.update(dt, k) || !!(on || k.turn);
+    busy = walker.update(dt, k) || !!(on || k.turn) || busy;
     if (had && !walker.path) {
       showRing(null);
       const next = queued.shift();
@@ -323,11 +341,35 @@ function advance(dt) {
       camera.rotation.set(walker.pitch, walker.yaw, 0);
       ui.setPlace(placeName());
     }
-  } else busy = controls.update();
+  } else busy = controls.update() || busy;
   const person = mode === 'walk' ? { ...walker.p, keys: keys.size > 0 } : null;
   if (doors.update(dt, person, walker.ahead())) { renderer.shadowMap.needsUpdate = true; busy = true; }
   return busy;
 }
+// ---------- day and night ----------
+const FADE = 1; // seconds
+let nightOn = new URLSearchParams(location.search).get('mode') === 'night', nightReady = false, shade = nightOn ? 1 : 0;
+function fade(dt) {
+  const to = nightOn && nightReady ? 1 : 0;
+  if (shade === to || (nightOn && !nightReady)) return false;
+  shade = to ? Math.min(1, shade + dt / FADE) : Math.max(0, shade - dt / FADE);
+  night.set(shade);
+  return true;
+}
+async function setNight(on) {
+  if (on) prepareOutside(renderer);
+  nightOn = on; ui.setNight(on);
+  const u = new URL(location.href); if (on) u.searchParams.set('mode', 'night'); else u.searchParams.delete('mode');
+  history.replaceState(null, '', u);
+  if (on && !nightReady) {
+    const sign = setTimeout(() => ui.loading(true), 150);
+    try { await loadNight(renderer); nightReady = true; }
+    catch (e) { console.error(e); if (nightOn) { ui.say('Night could not be loaded. Check the connection and try again.'); setNight(false); } }
+    clearTimeout(sign); ui.loading(false);
+  }
+  wake();
+}
+
 // On slow devices the picture gets a little less sharp instead of jerky
 let slow = 0, ratio = renderer.getPixelRatio();
 function pace(ms) {
@@ -361,13 +403,16 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 ui.setMode(mode);
+if (nightOn) prepareOutside(renderer);
+night.set(shade);
+const firstNight = nightOn ? setNight(true) : (ui.setNight(false), null); // a ?mode=night link starts dark, without a flash of day
 draw();
 // The detailed rooms arrive while the street view is already on screen
-const rooms = loadRooms(root, renderer).then(async (meshes) => {
+const rooms = loadRooms(root, renderer, firstNight).then(async (meshes) => {
+  night.set(shade);
   solid.push(...meshes); touchable.push(...meshes);
-  // From inside, draw this room first: everything behind its walls is then skipped, about a third less work
-  scene.onBeforeRender = (_, __, c) => { const o = roomAround(c.position) ? -1 : 0; if (meshes[0].renderOrder !== o) for (const m of meshes) m.renderOrder = o; };
+  baked = meshes; order = '';
   await renderer.compileAsync(root, camera, scene); draw();
 }).catch((e) => { console.error(e); ui.say('The room could not be loaded. Check the connection and reload.'); });
 
-if (import.meta.env.DEV) window.__house = { THREE, rooms, roomLight, scene, camera, controls, groups, renderer, doors, world, walker, enter, leave, visit, draw, get mode() { return mode; } };
+if (import.meta.env.DEV) window.__house = { setNight, get shade() { return shade; }, ready: () => firstNight, night, materials, indoor, THREE, rooms, roomLight, scene, camera, controls, groups, renderer, doors, world, walker, enter, leave, visit, draw, get mode() { return mode; } };
