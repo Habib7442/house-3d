@@ -57,6 +57,15 @@ Only the living and dining room uses this so far. Needs Blender 5.3 (`D:\Blender
 - `src/build/indoor.js`: light inside the rooms.
 - 3D coordinates: house (x, y, z up) becomes three.js (x, z, -y). Paving is height 0, ground floor is 1 ft 2 in.
 
+## Stage 5: automatic tour (done, waiting for approval)
+
+- Stops, looks and their order are in `house.js` (`tour`). The logic is in `src/walk/tour.js`, the buttons in `main.js` and `ui.js`.
+- 13 stops, about 2 min 30 s with the flights in and out. `tour` walks slower and turns more gently than a normal walk (`calm` in `walker.js`).
+- Dragging, tapping the picture or a walking key pauses it. Play goes on from where the visitor is standing. Space also plays and pauses.
+- `npm run check` runs the whole tour against the walls, once straight through and once with random pauses and detours.
+- Real browser run: 58 fps, no jump. The only pause was the first switch to Night (0.8 s).
+- Not started: Dusk, walking person.
+
 ## Branding
 
 - `src/brand.js`: name, logo, colours, link, WhatsApp number and texts. `vite.config.js` puts them into `index.html` and `plan.html` in place of `{{name}}` and so on.
@@ -94,4 +103,3 @@ Only the living and dining room uses this so far. Needs Blender 5.3 (`D:\Blender
 - Obstacles come from the solids recorded by `Builder`, furniture included.
 - `places` in `house.js` holds the room list viewpoints. Furniture must keep them clear.
 - The Stage 1 buttons that lifted off the upper floors were replaced by clicking a floor.
-- The tour (Stage 5) can chain `walker.go()` calls through `places`.

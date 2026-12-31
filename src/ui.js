@@ -5,10 +5,10 @@ import { v3 } from './build/builder.js';
 const $ = (id) => document.getElementById(id);
 const LABEL_AT = { ground: [5.2, -0.3, 9.6], first: [5.2, -0.3, 20.4], terrace: [5.2, -0.3, 27] };
 
-export function makeUI({ enter, leave, visit, toggleNight }) {
+export function makeUI({ enter, leave, visit, toggleNight, playTour, pauseTour, endTour }) {
   const labels = {}, rooms = $('rooms'), toggle = $('rooms-button'), hint = $('hint'), say = $('say');
   const touch = matchMedia('(pointer: coarse)').matches;
-  let mode = 'street', place = '', done = new Set(), timer = 0;
+  let mode = 'street', place = '', done = new Set(), timer = 0, touring = null;
 
   for (const f of [...floors].reverse()) {
     const b = document.createElement('button');
@@ -40,12 +40,16 @@ export function makeUI({ enter, leave, visit, toggleNight }) {
     rooms.querySelector('button').focus({ preventScroll: true });
   });
   $('street-button').addEventListener('click', () => leave());
+  $('tour-button').addEventListener('click', () => { playTour(); $('tour-pause').focus({ preventScroll: true }); });
+  $('tour-pause').addEventListener('click', () => (touring === 'play' ? pauseTour() : playTour()));
+  $('tour-end').addEventListener('click', () => { endTour(); $('tour-button').focus({ preventScroll: true }); });
   const night = $('night-button'); let dark = false, busy = false;
   const paint = () => { night.setAttribute('aria-busy', busy); night.title = dark ? 'Switch to day' : 'Switch to night'; night.setAttribute('aria-label', busy ? 'Loading night' : night.title); night.querySelector('span').textContent = busy ? 'Loading…' : dark ? 'Day' : 'Night'; };
   night.addEventListener('click', () => toggleNight());
 
   function setHint() {
-    const t = mode === 'street' ? (innerWidth <= 900 || innerHeight <= 500 ? `${touch ? 'Tap' : 'Click'} a floor to enter. Drag to look.` : 'Click a floor to go inside. Drag to look around the house.')
+    const t = touring ? (touring === 'pause' && mode === 'walk' ? 'Tour paused. Drag to look around.' : '')
+      : mode === 'street' ? (innerWidth <= 900 || innerHeight <= 500 ? `${touch ? 'Tap' : 'Click'} a floor to enter. Drag to look.` : 'Click a floor to go inside. Drag to look around the house.')
       : mode === 'walk' && done.size < 2 ? (touch || innerWidth <= 900 || innerHeight <= 500 ? `${touch ? 'Tap' : 'Click'} the floor to walk. Drag to look.` : 'Click the floor to walk. Drag to look. Or use W A S D and the arrow keys.') : '';
     hint.textContent = t; hint.hidden = !t;
   }
@@ -55,13 +59,21 @@ export function makeUI({ enter, leave, visit, toggleNight }) {
     setMode(m) {
       mode = m;
       document.body.dataset.mode = m;
-      toggle.disabled = m === 'flying';
+      toggle.disabled = $('tour-button').disabled = m === 'flying';
       $('street-button').hidden = m !== 'walk';
       $('place').hidden = m !== 'walk';
       if (m === 'flying') closeRooms();
       setHint();
     },
     setPlace(name) { if (name !== place) { place = name; $('place').textContent = name; } },
+    // state: null, 'play' or 'pause'. at: stop number, of: number of stops
+    setTour(state, at, of) {
+      touring = state;
+      document.body.dataset.tour = state || 'off';
+      $('tour-pause').querySelector('span').textContent = state === 'pause' ? 'Play' : 'Pause';
+      $('tour-count').textContent = `${at} of ${of}`; $('tour-count').setAttribute('aria-label', `Stop ${at} of ${of}`);
+      setHint();
+    },
     setNight(on) { dark = on; document.body.dataset.light = on ? 'night' : 'day'; paint(); },
     loading(on) { busy = on; paint(); },
     // Loading screen: part from 0 to 1, or true when the house can be shown

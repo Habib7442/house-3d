@@ -7,8 +7,9 @@ import { Builder } from '../src/build/builder.js';
 import { Doors } from '../src/walk/doors.js';
 import { World, EYE, RADIUS } from '../src/walk/world.js';
 import { Walker } from '../src/walk/walker.js';
+import { Tour } from '../src/walk/tour.js';
 import { flight, ENTRY } from '../src/walk/flight.js';
-import { floors, heights as H, places } from '../src/house.js';
+import { floors, heights as H, places, tour as stops } from '../src/house.js';
 import { random } from '../src/build/textures.js';
 
 const errs = [], fail = (m) => { if (errs.length < 25 && !errs.includes(m)) errs.push(m); };
@@ -53,11 +54,11 @@ function crosses(a, b) {
 }
 const body = [[EYE, 0], [3.4, 0], [1.6, 0], [3.4, 0.5], [3.4, -0.5]]; // height, and offset to each side
 const DT = 1 / 60;
-let frames = 0, feet = 0, maxRise = 0, maxTurn = 0;
+let tour = null, frames = 0, feet = 0, maxRise = 0, maxTurn = 0;
 function tick(name, keys) {
   const p = w.p, a = { ...p }, e = w.eye, yaw = w.yaw;
   doors.update(DT, { ...p, keys: !!keys }, w.ahead());
-  const busy = w.update(DT, keys);
+  const busy = w.update(DT, keys) | tour?.update(DT);
   frames++; feet += Math.hypot(p.x - a.x, p.y - a.y);
   maxRise = Math.max(maxRise, Math.abs(w.eye - e)); maxTurn = Math.max(maxTurn, Math.abs(w.yaw - yaw));
   if (Math.hypot(p.x - a.x, p.y - a.y) > 9.5 * DT) fail(`${name}: jumped ${Math.hypot(p.x - a.x, p.y - a.y).toFixed(2)} ft`);
@@ -89,6 +90,37 @@ for (const [y, z] of [[-2.6, H.plinth], [7, H.plinth], [-2.6, H.plinth]]) {
   if (y > 0 && used < 0.95) fail('main door was not open when walking through');
 }
 const toured = frames;
+
+// The automatic tour, straight through, then with pauses and detours. It must reach every stop and never turn sharply.
+let tourTime = 0, tourTurn = 0;
+{
+  const old = maxTurn, r = random(11);
+  for (const rough of [false, true]) {
+    const e = ENTRY.ground; w.place(e.x, e.y, e.z, 0);
+    const seen = new Set(); let n = 0;
+    tour = new Tour(w, stops); tour.play(); maxTurn = 0;
+    for (; !tour.finished && n < 60 * 600; n++) {
+      tick('tour');
+      if (tour.part >= 0) seen.add(stops[tour.i]?.id);
+      if (rough && r() < 1 / 400) {
+        tour.pause(); for (let i = 0; i < 40; i++) tick('tour paused');
+        if (r() < 0.5) { w.yaw = r() * 6; for (let i = 0; i < 60; i++) tick('tour detour', { forward: 1, side: 0 }); }
+        for (let i = 0; i < 60; i++) tick('tour paused');
+        if (Math.hypot(w.v.x, w.v.y) > 0.05) fail('tour: still moving while paused');
+        tour.play();
+      }
+    }
+    for (const s of stops) if (!seen.has(s.id)) fail(`tour${rough ? ' with pauses' : ''}: never looked around in ${s.name}`);
+    if (maxTurn * 57.3 > 1.4) fail(`tour turns ${(maxTurn * 57.3).toFixed(1)} degrees in one frame`);
+    if (!rough) tourTime = n * DT;
+    tourTurn = Math.max(tourTurn, maxTurn); tour = null;
+    const out = ENTRY.terrace; if (!w.go(out, null, true, true)) fail('tour: no way out from the terrace');
+    for (let i = 0; i < 3000 && tick('tour way out'); i++);
+    if (Math.hypot(w.p.x - out.x, w.p.y - out.y) > 0.3) fail('tour: did not reach the way out');
+  }
+  maxTurn = Math.max(old, tourTurn);
+}
+const walked = frames - toured;
 
 // 2. Lean on the keys in random directions from every room: walls must hold
 const r = random(5), limit = { x0: -14, x1: 38, y0: -41, y1: 42 };
@@ -130,7 +162,8 @@ for (const f of floors) {
 }
 if (maxRise > 0.12) fail(`eye height jumps ${maxRise.toFixed(2)} ft in one frame`);
 if (maxSwing > 0.09) fail(`flight view swings ${(maxSwing * 57.3).toFixed(1)} degrees in one frame`);
-console.log(`\nWalk: ${world.nodes.length} floor points, ${toured} frames on routes and ${frames - toured} pushing at walls, ${Math.round(feet)} ft walked`);
+console.log(`\nWalk: ${world.nodes.length} floor points, ${toured} frames on routes and ${walked} on tours, ${frames - toured - walked} pushing at walls, ${Math.round(feet)} ft walked`);
 console.log(`Largest change in one frame: height ${(maxRise * 12).toFixed(1)} in, turn ${(maxTurn * 57.3).toFixed(1)} deg. ${flights} flights: ${maxJump.toFixed(1)} ft, ${(maxSwing * 57.3).toFixed(1)} deg`);
+console.log(`Tour: ${stops.length} stops in ${tourTime.toFixed(0)} s without the flights, fastest turn ${(tourTurn / DT * 57.3).toFixed(0)} deg a second`);
 console.log(errs.length ? `\nPROBLEMS\n- ${errs.join('\n- ')}` : 'Walk checks passed');
 process.exitCode = errs.length ? 1 : 0;

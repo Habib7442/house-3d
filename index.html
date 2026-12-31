@@ -27,6 +27,14 @@
   button:disabled { opacity:.5; cursor:default }
   :focus-visible { outline:3px solid #2f7ea8; outline-offset:2px }
   nav { position:fixed; left:max(12px,env(safe-area-inset-left)); bottom:calc(12px + env(safe-area-inset-bottom)); display:flex; gap:8px }
+  nav svg { width:18px; height:18px; margin:0 6px 0 -3px; fill:var(--navy) }
+  nav .narrow, #tour-pause, #tour-end, #tour-count { display:none }
+  #tour-button, #tour-pause { font-weight:600 }
+  #tour-pause { min-width:92px }
+  #tour-count { align-items:center; padding:0 12px; border-radius:6px; background:#26231fd9; color:#fff; font-variant-numeric:tabular-nums; white-space:nowrap }
+  body:is([data-tour=play], [data-tour=pause]) nav > * { display:none }
+  body:is([data-tour=play], [data-tour=pause]) :is(#tour-pause, #tour-end, #tour-count) { display:flex }
+  [data-tour=play] #tour-pause .play, [data-tour=pause] #tour-pause .pause { display:none }
   #floors .floor { position:fixed; left:0; top:0; min-height:40px; white-space:nowrap; background:#26231fd9; color:#fff; border-color:#fff6 }
   #floors .floor:hover, #floors .floor.on { background:#9a5a26; border-color:#fff }
   body:not([data-mode=street]) #floors { display:none }
@@ -63,9 +71,11 @@
   @media (max-width:700px) {
     #hint { top:calc(70px + env(safe-area-inset-top)) }
     body[data-mode=walk] #hint { top:calc(116px + env(safe-area-inset-top)) }
+    nav .wide { display:none } nav .narrow { display:inline }
     #contact { bottom:calc(68px + env(safe-area-inset-bottom)) }
     body:has(#rooms:not([hidden])) :is(#contact, #hint) { display:none }
   }
+  @media (max-width:380px) { nav { gap:6px } nav > * { padding:0 9px } nav svg { width:16px; margin-right:4px } }
   @media (max-height:500px) { body[data-mode=street] #hint { left:auto; right:var(--edge-r); top:calc(70px + env(safe-area-inset-top)); transform:none } }
   #error { position:fixed; inset:0; display:grid; place-items:center; padding:24px; text-align:center }
 </style>
@@ -87,8 +97,12 @@
   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#fff" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3.2 20.8l1.3-4.6A9 9 0 1 1 7.9 19.6z"/><path d="M8.2 10h7.6M8.2 13.6h5"/></svg>{{button}}
 </a>
 <nav aria-label="Main">
+  <button id="tour-button" aria-label="Play tour"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span class="wide">Play tour</span><span class="narrow">Tour</span></button>
+  <button id="tour-pause"><svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg><svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Pause</span></button>
+  <button id="tour-end">End tour</button>
+  <span id="tour-count"></span>
   <button id="rooms-button" aria-expanded="false" aria-controls="rooms">Rooms</button>
-  <button id="street-button" hidden>Back to street</button>
+  <button id="street-button" aria-label="Back to street" hidden><span class="wide">Back to street</span><span class="narrow">Street</span></button>
   <a href="/plan.html">2D plan</a>
 </nav>
 <div id="error" hidden>This browser could not start 3D graphics. Turn on hardware acceleration or try another browser.</div>

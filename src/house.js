@@ -275,6 +275,19 @@ export const places = [
   spot('terrace', 'Open terrace', 'terrace', 9, 33.4, 5, 10),
 ];
 
+// ---------- automatic tour ----------
+// Places in walking order, and how to look around there: [seconds, degrees to turn (positive = left), degrees up]
+export const tour = [
+  ['living', [[1, 0, -4], [4.5, -58, -2]]], ['dining', [[0.8, 0, -8], [3, -26, -3]]], ['kitchen', [[0.6, 0, -6], [4, 62, -6]]],
+  ['utility', [[2.5, 25, -4]]], ['bath-g', [[2.6, -12, -8]]], ['guest', [[0.6, 0, -6], [3.6, -34, -5]]],
+  ['lounge', [[0.6, 0, -5], [4, 60, -3]]], ['master', [[0.6, 0, -7], [3.6, 48, -4]]], ['master-bath', [[2.8, -16, -6]]],
+  ['balcony', [[0.6, 0, -4], [3.4, -62, -5]]], ['bed2', [[0.6, 0, -7], [3.2, -28, -5]]], ['bath2', [[2.8, -18, -9]]],
+  ['terrace', [[0.5, 0, -4], [4, -60, -2]]],
+].map(([id, look]) => {
+  const p = places.find((q) => q.id === id);
+  return { ...p, z: heights.plinth + floors.find((f) => f.id === p.floor).level, look };
+});
+
 // ---------- furniture (ASSUMED layout) ----------
 // Plan rectangle of each piece and the way its front faces: N is the back of the house, S the road.
 const put = (type, floor, room, x0, x1, y0, y1, face, more) => ({ type, floor, room, x0, x1, y0, y1, face, ...more });

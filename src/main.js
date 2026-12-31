@@ -7,11 +7,12 @@ import { indoor } from './build/indoor.js';
 import { makeNight, prepareOutside } from './night.js';
 import { sky } from './build/textures.js';
 import { v3 } from './build/builder.js';
-import { floors, heights as H, places } from './house.js';
+import { floors, heights as H, places, tour as tourStops } from './house.js';
 import { Doors } from './walk/doors.js';
 import { World, surfaces } from './walk/world.js';
 import { Walker } from './walk/walker.js';
 import { flight, ENTRY, LOOK } from './walk/flight.js';
+import { Tour } from './walk/tour.js';
 import { makeUI } from './ui.js';
 
 let renderer;
@@ -72,7 +73,7 @@ scene.add(root);
 }
 
 root.updateMatrixWorld(true);
-const doors = new Doors(root), world = new World(root, groups, doors), walker = new Walker(world);
+const doors = new Doors(root), world = new World(root, groups, doors), walker = new Walker(world), tour = new Tour(walker, tourStops);
 
 const OUT_FOV = 50;
 const camera = new THREE.PerspectiveCamera(OUT_FOV, 1, 0.3, 900);
@@ -87,6 +88,7 @@ let mode = 'street';       // 'street' | 'flying' | 'walk'
 let air = null;            // the flight in progress
 let home = true;           // street view not yet touched
 let queued = [];           // what to do on landing
+let touring = null;        // null | 'play' | 'pause'
 const keys = new Set();
 
 const homePosition = () => {
@@ -105,7 +107,7 @@ function enter(floorId, then) {
   ui.setMode(mode); hideHover(); wake();
 }
 
-function leave() {
+function leave(calm = false) {
   if (mode !== 'walk') return;
   const floorId = floors.reduce((a, f) => (Math.abs(H.plinth + f.level - walker.p.z) < Math.abs(H.plinth + a.level - walker.p.z) ? f : a)).id;
   const e = ENTRY[floorId];
@@ -116,7 +118,7 @@ function leave() {
     ui.setMode(mode); wake();
   };
   if (Math.hypot(walker.p.x - e.x, walker.p.y - e.y) < 0.4) return lift();
-  if (walker.go({ x: e.x, y: e.y, z: e.z }, null, true)) { queued = [lift]; ui.say('Walking to the way out'); wake(true); }
+  if (walker.go({ x: e.x, y: e.y, z: e.z }, null, true, calm)) { queued = [lift]; if (!calm) ui.say('Walking to the way out'); wake(true); }
 }
 
 function visit(id) {
@@ -128,7 +130,35 @@ function visit(id) {
   if (mode === 'walk') { queued = []; walk(); } else if (mode === 'street') enter(p.floor, walk);
 }
 
+// ---------- automatic tour ----------
+let awake = null; // keeps a phone screen on while the tour plays
+function setTouring(s) {
+  touring = s; ui.setTour(s, Math.min(tour.i + 1, tourStops.length), tourStops.length);
+  if (s === 'play') awake ||= navigator.wakeLock?.request('screen').catch(() => null); else { awake?.then((l) => l?.release()); awake = null; }
+}
+function goOn() { if (tour.finished) leave(true); else tour.play(); wake(true); }
+function playTour() {
+  if (touring === 'play' || (!touring && mode === 'flying')) return;
+  const fresh = !touring;
+  if (fresh) tour.reset();
+  ui.closeRooms(); keys.clear(); showRing(null); hideHover();
+  setTouring('play');
+  if (mode === 'walk') { queued = []; goOn(); }
+  else if (mode === 'street') enter('ground', () => { if (touring === 'play') goOn(); });
+  else wake(); // paused in the air
+}
+function pauseTour() {
+  if (touring !== 'play') return;
+  if (mode === 'walk') { queued = []; tour.pause(); walker.stop(); }
+  setTouring('pause'); wake();
+}
+function endTour() { pauseTour(); setTouring(null); wake(); }
+
 function fly(dt) {
+  // A paused tour slows to a stop in the air
+  air.rate = touring === 'pause' ? Math.max(0, (air.rate ?? 1) - dt * 2.5) : Math.min(1, (air.rate ?? 1) + dt * 2.5);
+  if (!air.rate) return false;
+  dt *= air.rate;
   const door = air.f.entry.door && doors.get(air.f.entry.door);
   air.t = Math.min(1, air.t + dt / air.f.seconds);
   const t = air.dir > 0 ? air.t : 1 - air.t, q = air.q || (air.q = new THREE.Quaternion());
@@ -141,7 +171,7 @@ function fly(dt) {
   if (air.p0) camera.position.addScaledVector(air.p0, 1 - k);
   camera.fov = THREE.MathUtils.lerp(OUT_FOV, inFov(), THREE.MathUtils.smoothstep(u, 0.45, 1));
   camera.updateProjectionMatrix();
-  if (air.t < 1) return;
+  if (air.t < 1) return true;
   const { floorId, dir } = air, e = air.f.entry;
   if (door) door.hold = false;
   air = null;
@@ -152,10 +182,12 @@ function fly(dt) {
   } else {
     mode = 'street'; controls.enabled = true; home = true;
     controls.update();
+    if (touring) setTouring(null);
   }
   ui.setMode(mode);
   const next = queued.shift();
   if (next) next();
+  return true;
 }
 
 // ---------- which room am I in ----------
@@ -242,6 +274,7 @@ canvas.addEventListener('pointermove', (ev) => {
       const k = camera.fov * Math.PI / 180 / innerHeight * 1.25;
       walker.yaw += (ev.clientX - down.lx) * k;
       walker.pitch = Math.max(-1.2, Math.min(1.2, walker.pitch + (ev.clientY - down.ly) * k));
+      pauseTour();
       walker.lookFree = true; walker.turn = 0; if (!walker.path) walker.face = null;
       ui.used('look'); wake();
     }
@@ -249,7 +282,7 @@ canvas.addEventListener('pointermove', (ev) => {
     if (mode === 'street' && down.moved) { home = false; hideHover(); }
   } else if (ev.pointerType === 'mouse' && !ev.buttons) {
     if (mode === 'street') showHover(floorAt(ev));
-    else if (mode === 'walk' && !walker.path) { const h = pick(ev); const p = h && h.distance < 60 && floorPoint(h); showRing(p); canvas.style.cursor = p ? 'pointer' : 'grab'; draw(); }
+    else if (mode === 'walk' && !walker.path && touring !== 'play') { const h = pick(ev); const p = h && h.distance < 60 && floorPoint(h); showRing(p); canvas.style.cursor = p ? 'pointer' : 'grab'; draw(); }
   }
 });
 const up = (ev) => {
@@ -259,6 +292,7 @@ const up = (ev) => {
   down = null;
   if (!click) return;
   if (mode === 'street') { const id = floorAt(ev); if (id) enter(id); }
+  else if (touring === 'play') pauseTour(); // like tapping a video
   else if (mode === 'walk') {
     const h = pick(ev), p = h && floorPoint(h);
     if (p && walker.go(p)) { queued = []; showRing(p); ui.used('walk'); wake(true); } else ui.say('You cannot walk there');
@@ -271,8 +305,10 @@ canvas.addEventListener('pointerleave', () => { if (mode === 'street') { hideHov
 const MOVE = { KeyW: 1, KeyS: 1, KeyA: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1 };
 addEventListener('keydown', (ev) => {
   if (ev.code === 'Escape') ui.closeRooms(true);
+  if (ev.code === 'Space' && touring && !ev.target.closest?.('button, a')) { ev.preventDefault(); if (touring === 'play') pauseTour(); else playTour(); return; }
   if (mode !== 'walk' || !MOVE[ev.code] || ev.ctrlKey || ev.metaKey || ev.altKey || ui.roomsOpen()) return;
   ev.preventDefault();
+  if (!ev.code.startsWith('Shift')) pauseTour();
   keys.add(ev.code);
   if (!ev.code.startsWith('Shift')) { queued = []; showRing(null); ui.used('walk'); }
   wake();
@@ -303,7 +339,7 @@ scene.onBeforeRender = (_, __, c) => {
 };
 
 // ---------- frame loop: runs only while something moves ----------
-const ui = makeUI({ enter, leave, visit, toggleNight: () => setNight(!nightOn) });
+const ui = makeUI({ enter, leave, visit, toggleNight: () => setNight(!nightOn), playTour, pauseTour, endTour });
 const middle = new THREE.Vector3(12, 10, -12);
 let running = false, last = 0, idle = 0, single = false;
 function render() {
@@ -328,7 +364,7 @@ function wake(fresh) {
 }
 function advance(dt) {
   let busy = fade(dt);
-  if (mode === 'flying') { fly(dt); busy = true; }
+  if (mode === 'flying') busy = fly(dt) || busy;
   else if (mode === 'walk') {
     const k = readKeys(), on = k.forward || k.side, had = !!walker.path;
     busy = walker.update(dt, k) || !!(on || k.turn) || busy;
@@ -336,6 +372,11 @@ function advance(dt) {
       showRing(null);
       const next = queued.shift();
       if (next && walker.arrived) next();
+    }
+    if (mode === 'walk' && touring === 'play' && !tour.finished) {
+      const i = tour.i;
+      busy = tour.update(dt) || busy;
+      if (tour.i !== i) { if (tour.finished) goOn(); else { setTouring('play'); wake(true); } }
     }
     if (mode === 'walk') {
       camera.position.copy(v3(walker.p.x, walker.p.y, walker.eye));
@@ -420,4 +461,4 @@ const rooms = loadRooms(root, renderer, firstNight, (e) => ui.progress(0.3 + 0.6
   requestAnimationFrame(() => ui.progress(true));
 }).catch((e) => { console.error(e); ui.progress(true); ui.say('The room could not be loaded. Check the connection and reload.'); }).finally(() => clearTimeout(patience));
 
-if (import.meta.env.DEV) window.__house = { setNight, get shade() { return shade; }, ready: () => firstNight, night, materials, indoor, THREE, rooms, roomLight, scene, camera, controls, groups, renderer, doors, world, walker, enter, leave, visit, draw, get mode() { return mode; } };
+if (import.meta.env.DEV) window.__house = { setNight, get shade() { return shade; }, ready: () => firstNight, night, materials, indoor, THREE, rooms, roomLight, scene, camera, controls, groups, renderer, doors, world, walker, enter, leave, visit, draw, tour, playTour, pauseTour, endTour, get touring() { return touring; }, get mode() { return mode; } };

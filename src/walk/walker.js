@@ -10,7 +10,7 @@ export class Walker {
     this.world = world;
     this.p = { x: 0, y: 0, z: 0 };
     this.yaw = 0; this.pitch = 0; this.eye = EYE; this.v = { x: 0, y: 0 }; this.turn = 0;
-    this.path = null; this.face = null;
+    this.path = null; this.face = null; this.calm = false;
   }
 
   place(x, y, z, yaw, pitch = 0) {
@@ -18,16 +18,18 @@ export class Walker {
     this.yaw = yaw; this.pitch = pitch; this.eye = z + EYE; this.v = { x: 0, y: 0 }; this.turn = 0; this.stop();
   }
 
-  stop() { this.path = null; this.face = null; }
+  stop() { this.path = null; this.face = null; this.calm = false; }
 
   // to: { x, y, z }. face: point to look at on arrival. Long routes go a little faster.
-  go(to, face, hurry) {
+  // calm: the slow, gentle walk of the tour.
+  go(to, face, hurry, calm = false) {
     const pts = this.world.route(this.p, to);
     if (!pts) return false;
     const len = [0];
     for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
     const total = len.at(-1);
-    this.path = { pts, len, total, s: 0, stuck: 0, speed: hurry ? Math.max(5.5, Math.min(9, total / 7)) : 5.5 };
+    this.path = { pts, len, total, s: 0, stuck: 0, time: 0, speed: calm ? Math.max(4, Math.min(5.8, total / 9)) : hurry ? Math.max(5.5, Math.min(9, total / 7)) : 5.5 };
+    this.calm = calm;
     this.face = face || null; this.lookFree = false;
     return true;
   }
@@ -59,10 +61,11 @@ export class Walker {
       wx = (-sin * f + cos * r) * s; wy = (cos * f + sin * r) * s;
     } else if (this.path) {
       const q = this.path, left = q.total - q.s, aim = this.at(q.s + 0.8), d = Math.hypot(aim.x - p.x, aim.y - p.y);
-      const s = Math.min(q.speed, 1 + left * 2.2);
+      q.time += dt;
+      const s = Math.min(q.speed, 1 + left * (this.calm ? 1.5 : 2.2), this.calm ? 0.6 + q.time * 3.5 : 99);
       if (d > 0.02) { wx = (aim.x - p.x) / d * s; wy = (aim.y - p.y) / d * s; }
     }
-    const k = 1 - Math.exp(-dt * 9);
+    const k = 1 - Math.exp(-dt * 9), swing = this.calm ? 0.95 : 1.9, pull = this.calm ? 2.2 : 2.6;
     this.v.x += (wx - this.v.x) * k; this.v.y += (wy - this.v.y) * k;
     if (Math.hypot(this.v.x, this.v.y) < 0.03 && !wx && !wy) this.v.x = this.v.y = 0;
     if (this.v.x || this.v.y) this.world.move(p, this.v.x * dt, this.v.y * dt);
@@ -83,14 +86,14 @@ export class Walker {
         // Look a few feet ahead, and settle on the view near the end
         const far = this.at(q.s + 3.2), near = this.face && q.total - q.s < 2.5;
         const to = near ? this.face : far;
-        if (near || Math.hypot(to.x - p.x, to.y - p.y) > 0.8) wantTurn += Math.max(-1.9, Math.min(1.9, turnTo(this.yaw, yawTo(p, to)) * 2.6));
+        if (near || Math.hypot(to.x - p.x, to.y - p.y) > 0.8) wantTurn += Math.max(-swing, Math.min(swing, turnTo(this.yaw, yawTo(p, to)) * pull));
       }
     }
     if (!this.path && this.face && !this.lookFree) {
       const d = turnTo(this.yaw, yawTo(p, this.face));
-      if (Math.abs(d) < 0.01) this.face = null; else wantTurn += Math.max(-1.9, Math.min(1.9, d * 2.6));
+      if (Math.abs(d) < 0.01) this.face = null; else wantTurn += Math.max(-swing, Math.min(swing, d * pull));
     }
-    this.turn += (wantTurn - this.turn) * (1 - Math.exp(-dt * 8));
+    this.turn += (wantTurn - this.turn) * (1 - Math.exp(-dt * (this.calm ? 5 : 8)));
     if (Math.abs(this.turn) < 0.002 && !wantTurn) this.turn = 0;
     this.yaw += this.turn * dt;
     if ((this.path || this.face) && !this.lookFree) this.pitch += (-0.04 - this.pitch) * (1 - Math.exp(-dt * 2));
